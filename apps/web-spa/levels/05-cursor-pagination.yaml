@@ -1,0 +1,201 @@
+id: cursor-pagination
+title: Breaking news
+difficulty: 3
+project:
+  name: parcel-api
+  description: The REST API behind a parcel delivery platform (Express + Postgres).
+  branch: perf/cursor-pagination
+
+conversation:
+  - from: user
+    text: |
+      `GET /v1/shipments` times out for our biggest customers. Postgres is scanning half a million rows for an `OFFSET 480000`. Let's switch to cursor-based pagination.
+  - from: agent
+    text: |
+      Done. The endpoint now takes `cursor` and `limit` query params and returns `{ data, nextCursor }`. The cursor is an opaque base64 encoding of the last `(created_at, id)` pair, so the query uses the index instead of skipping rows.
+
+      ⚠️ Heads up: `page`, `perPage` and the `total` field are **gone**. A client still sending `page` will silently get the first page over and over.
+  - from: user
+    text: |
+      Right, the mobile team will have to update their client. We already agreed on it with them.
+  - from: agent
+    text: |
+      Then this commit must be flagged as a **breaking change**: the release tooling will bump the major version and the changelog will tell API consumers how to migrate.
+
+      Conventional Commits offers two ways, use both:
+
+      - a `!` right before the colon of the header
+      - a `BREAKING CHANGE:` footer explaining what clients must change
+
+      Also keep in mind that a `refactor` must not change behaviour, which is clearly not the case here. And tell *why* we did this in the body.
+
+checks:
+  - title: Uses a type that matches a behaviour change
+    on: type
+    pattern: '^(feat|perf)$'
+    hint: The API contract changes (so not a `refactor`), and the motivation is performance.
+  - title: Is scoped to shipments
+    on: scope
+    pattern: '^(shipments?|api)$'
+  - title: Header flags the breaking change with `!`
+    on: header
+    pattern: '^\w+(\([^)]*\))?!:'
+    hint: "The `!` goes right before the colon: `type(scope)!: description`."
+  - title: Has a `BREAKING CHANGE` footer
+    on: footers
+    pattern: '^BREAKING[ -]CHANGE: '
+    flags: m
+    hint: "The footer must be the last paragraph and start with `BREAKING CHANGE: `, in uppercase."
+  - title: The footer tells clients to use the cursor
+    on: footers
+    pattern: '^BREAKING[ -]CHANGE:[\s\S]*cursor'
+    flags: i
+  - title: Body explains why the change was made
+    on: body
+    pattern: 'offset|slow|time ?outs?|performance|scal(e|ing)|index'
+    flags: i
+    hint: Mention the problem being solved, e.g. the timeouts caused by `OFFSET`.
+
+solution: |
+  perf(shipments)!: switch listing to cursor-based pagination
+
+  Large accounts hit timeouts on GET /v1/shipments because deep pages
+  relied on OFFSET. Paginate with an opaque (created_at, id) cursor so
+  the query can use the index.
+
+  BREAKING CHANGE: the `page` and `perPage` query params and the `total`
+  field are removed. Clients must pass `limit` and send the returned
+  `nextCursor` as `cursor` to fetch the next page.
+
+changeset: |
+  diff --git a/docs/api/shipments.md b/docs/api/shipments.md
+  index 4c5d6e7..8f9a0b1 100644
+  --- a/docs/api/shipments.md
+  +++ b/docs/api/shipments.md
+  @@ -3,20 +3,19 @@
+   ## List shipments
+
+   ```
+  -GET /v1/shipments?page=1&perPage=50
+  +GET /v1/shipments?limit=50&cursor=<nextCursor>
+   ```
+
+   | Param     | Type   | Default | Description                    |
+   | --------- | ------ | ------- | ------------------------------ |
+  -| `page`    | number | `1`     | Page number, starting at 1     |
+  -| `perPage` | number | `50`    | Items per page (max 100)       |
+  +| `limit`   | number | `50`    | Items per page (max 100)       |
+  +| `cursor`  | string | —       | `nextCursor` of previous page  |
+
+   Response:
+
+   ```json
+   {
+     "data": [{ "id": "shp_123", "status": "in_transit" }],
+  -  "total": 1284,
+  -  "page": 1
+  +  "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTEyLTA4In0"
+   }
+   ```
+  diff --git a/src/lib/pagination.ts b/src/lib/pagination.ts
+  new file mode 100644
+  index 0000000..2e3f4a5
+  --- /dev/null
+  +++ b/src/lib/pagination.ts
+  @@ -0,0 +1,19 @@
+  +import { z } from 'zod'
+  +
+  +export const cursorQuerySchema = z.object({
+  +  cursor: z.string().optional(),
+  +  limit: z.coerce.number().int().min(1).max(100).default(50),
+  +})
+  +
+  +export interface Cursor {
+  +  createdAt: string
+  +  id: string
+  +}
+  +
+  +export function encodeCursor(cursor: Cursor): string {
+  +  return Buffer.from(JSON.stringify(cursor)).toString('base64url')
+  +}
+  +
+  +export function decodeCursor(raw: string): Cursor {
+  +  return JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'))
+  +}
+  diff --git a/src/shipments/shipments.repository.ts b/src/shipments/shipments.repository.ts
+  index 6a7b8c9..0d1e2f3 100644
+  --- a/src/shipments/shipments.repository.ts
+  +++ b/src/shipments/shipments.repository.ts
+  @@ -1,18 +1,22 @@
+   import { db } from '../lib/db'
+  +import type { Cursor } from '../lib/pagination'
+   import type { Shipment } from './shipment.types'
+
+   export async function listShipments(
+     accountId: string,
+  -  { page, perPage }: { page: number; perPage: number },
+  -): Promise<{ rows: Shipment[]; total: number }> {
+  -  const [rows, [{ count }]] = await Promise.all([
+  -    db('shipments')
+  -      .where({ account_id: accountId })
+  -      .orderBy('created_at', 'desc')
+  -      .offset((page - 1) * perPage)
+  -      .limit(perPage),
+  -    db('shipments').where({ account_id: accountId }).count({ count: '*' }),
+  -  ])
+  +  { cursor, limit }: { cursor?: Cursor; limit: number },
+  +): Promise<Shipment[]> {
+  +  const query = db('shipments')
+  +    .where({ account_id: accountId })
+  +    .orderBy([
+  +      { column: 'created_at', order: 'desc' },
+  +      { column: 'id', order: 'desc' },
+  +    ])
+  +    .limit(limit + 1)
+
+  -  return { rows, total: Number(count) }
+  +  if (cursor) {
+  +    query.whereRaw('(created_at, id) < (?, ?)', [cursor.createdAt, cursor.id])
+  +  }
+  +
+  +  return query
+   }
+  diff --git a/src/shipments/shipments.router.ts b/src/shipments/shipments.router.ts
+  index 1b2c3d4..5e6f7a8 100644
+  --- a/src/shipments/shipments.router.ts
+  +++ b/src/shipments/shipments.router.ts
+  @@ -1,21 +1,23 @@
+   import { Router } from 'express'
+  -import { z } from 'zod'
+  +import { cursorQuerySchema, decodeCursor, encodeCursor } from '../lib/pagination'
+   import { listShipments } from './shipments.repository'
+
+   export const shipmentsRouter = Router()
+
+  -const listQuerySchema = z.object({
+  -  page: z.coerce.number().int().min(1).default(1),
+  -  perPage: z.coerce.number().int().min(1).max(100).default(50),
+  -})
+  -
+   shipmentsRouter.get('/v1/shipments', async (req, res) => {
+  -  const { page, perPage } = listQuerySchema.parse(req.query)
+  -  const { rows, total } = await listShipments(req.account.id, { page, perPage })
+  +  const { cursor, limit } = cursorQuerySchema.parse(req.query)
+  +  const rows = await listShipments(req.account.id, {
+  +    cursor: cursor ? decodeCursor(cursor) : undefined,
+  +    limit,
+  +  })
+  +
+  +  const hasMore = rows.length > limit
+  +  const data = hasMore ? rows.slice(0, limit) : rows
+  +  const last = data.at(-1)
+
+     res.json({
+  -    data: rows,
+  -    total,
+  -    page,
+  +    data,
+  +    nextCursor:
+  +      hasMore && last ? encodeCursor({ createdAt: last.createdAt, id: last.id }) : null,
+     })
+   })

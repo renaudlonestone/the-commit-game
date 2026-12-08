@@ -1,0 +1,38 @@
+{
+  "name": "@commit-game/web-spa",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "react-router dev",
+    "build": "react-router build",
+    "preview": "vite preview --outDir build/client",
+    "typecheck": "react-router typegen && tsc",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@react-router/node": "catalog:frontend",
+    "clsx": "catalog:frontend",
+    "lucide-react": "catalog:frontend",
+    "react": "catalog:frontend",
+    "react-dom": "catalog:frontend",
+    "react-router": "catalog:frontend",
+    "tailwind-merge": "catalog:frontend",
+    "yaml": "catalog:validation",
+    "zod": "catalog:validation"
+  },
+  "devDependencies": {
+    "@react-router/dev": "catalog:frontend",
+    "@tailwindcss/vite": "catalog:frontend",
+    "@types/node": "catalog:build",
+    "@types/react": "catalog:frontend",
+    "@types/react-dom": "catalog:frontend",
+    "tailwindcss": "catalog:frontend",
+    "typescript": "catalog:build",
+    "vite": "catalog:build",
+    "vitest": "catalog:build"
+  }
+}

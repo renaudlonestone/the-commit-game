@@ -1,0 +1,70 @@
+id: readme-typo
+title: Typo hunt
+difficulty: 1
+project:
+  name: tiny-queue
+  description: A minimal, dependency-free job queue for Node.js.
+
+conversation:
+  - from: user
+    text: |
+      Someone opened an issue: the install command in the README says `npm install tiny-queu`. Embarrassing 😅
+  - from: agent
+    text: |
+      Fixed the package name in the install snippet. While I was there I also fixed `recieve` → `receive` in the API section. Nothing else changed.
+  - from: user
+    text: |
+      Thanks! How do I write the commit? First time I'm using Conventional Commits.
+  - from: agent
+    text: |
+      The first line of the message (the *header*) looks like `type: description`.
+
+      - `type` says what kind of change it is: `feat`, `fix`, `docs`, `refactor`, `test`, `build`, `chore`…
+      - `description` is a short summary written in the imperative mood, as if completing the sentence *"If applied, this commit will…"*
+
+      Only documentation changed here, so a single-line header is enough.
+
+checks:
+  - title: Uses the type for documentation changes
+    on: type
+    pattern: '^docs$'
+    hint: Only the README changed. Which type is meant for documentation?
+  - title: Says what was fixed (a typo, the README…)
+    on: description
+    pattern: 'typo|readme|install|spelling'
+    flags: i
+  - title: Description starts with a lowercase letter
+    on: description
+    pattern: '^[a-z]'
+    hint: "Most projects (and commitlint's default config) expect `docs: fix …`, not `docs: Fix …`."
+  - title: Description does not end with a period
+    on: description
+    pattern: '\.$'
+    negate: true
+
+solution: |
+  docs: fix typos in README
+
+changeset: |
+  diff --git a/README.md b/README.md
+  index 2b4e6d1..9c3f7a0 100644
+  --- a/README.md
+  +++ b/README.md
+  @@ -7,7 +7,7 @@ A minimal, dependency-free job queue for Node.js.
+   ## Installation
+
+   ```sh
+  -npm install tiny-queu
+  +npm install tiny-queue
+   ```
+
+   ## Usage
+  @@ -28,7 +28,7 @@ await queue.drain()
+
+   ### `queue.process(handler)`
+
+  -Registers the handler that will recieve each job. Only one handler can be
+  +Registers the handler that will receive each job. Only one handler can be
+   registered per queue; calling `process` twice throws.
+
+   ### `queue.drain()`

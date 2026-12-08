@@ -1,0 +1,172 @@
+id: dark-mode
+title: Welcome to the dark side
+difficulty: 2
+project:
+  name: notely
+  description: A markdown note-taking web app.
+  branch: feat/dark-mode
+
+conversation:
+  - from: user
+    text: |
+      Product wants a dark mode for Notely. It should follow the OS setting by default, but users must be able to override it from the Settings page. Can you build it?
+  - from: agent
+    text: |
+      Done! Here's what I did:
+
+      - a `useTheme` hook stores the choice (`light`, `dark` or `system`) in localStorage, and listens to `prefers-color-scheme` when set to `system`
+      - a `ThemeToggle` segmented control, added to a new **Appearance** section of the Settings page
+      - dark values for the design tokens in `tokens.css`, switched with a `data-theme` attribute on `<html>`
+  - from: user
+    text: |
+      Nice. What should the commit look like?
+  - from: agent
+    text: |
+      It's a new user-facing capability living in the settings: pick the type and scope accordingly. This will show up in the changelog, so keep the header about *what users get*, not about hooks and CSS variables.
+
+      This commit touches several files, so add a **body** (after a blank line) describing the behaviour, especially that it follows the system preference by default. Reviewers and future you will thank you.
+
+checks:
+  - title: Uses the type for new features
+    on: type
+    pattern: '^feat$'
+  - title: Is scoped to the settings or the theme
+    on: scope
+    pattern: '^(settings|theme)$'
+  - title: Description mentions dark mode
+    on: description
+    pattern: 'dark (mode|theme)'
+    flags: i
+  - title: Header fits in 72 characters
+    on: header
+    pattern: '^.{1,72}$'
+  - title: Has a body describing the change (8+ words)
+    on: body
+    pattern: '\S+(\s+\S+){7,}'
+    hint: Add a blank line after the header, then a few sentences.
+  - title: Body explains that the system preference is the default
+    on: body
+    pattern: 'system|\bOS\b|operating system|prefers-color-scheme'
+    flags: i
+  - title: Is not flagged as a breaking change
+    on: breaking
+    pattern: '^false$'
+    hint: Adding a feature doesn't break anything for existing users.
+
+solution: |
+  feat(settings): add dark mode
+
+  Users can pick a light, dark or system theme from the new
+  Appearance section of the settings page. The theme follows the
+  OS preference by default and the choice is saved in localStorage.
+
+changeset: |
+  diff --git a/src/settings/settings-page.tsx b/src/settings/settings-page.tsx
+  index 7e1c2d3..a9b8f04 100644
+  --- a/src/settings/settings-page.tsx
+  +++ b/src/settings/settings-page.tsx
+  @@ -1,6 +1,7 @@
+   import { Page, Section } from '../ui/layout'
+   import { LanguageSelect } from './language-select'
+   import { NotificationSettings } from './notification-settings'
+  +import { ThemeToggle } from './theme/theme-toggle'
+
+   export function SettingsPage() {
+     return (
+  @@ -9,6 +10,10 @@ export function SettingsPage() {
+         <Section title="Language">
+           <LanguageSelect />
+         </Section>
+  +
+  +      <Section title="Appearance">
+  +        <ThemeToggle />
+  +      </Section>
+
+         <Section title="Notifications">
+           <NotificationSettings />
+  diff --git a/src/settings/theme/theme-toggle.tsx b/src/settings/theme/theme-toggle.tsx
+  new file mode 100644
+  index 0000000..c3d4e5f
+  --- /dev/null
+  +++ b/src/settings/theme/theme-toggle.tsx
+  @@ -0,0 +1,26 @@
+  +import { useTheme, type ThemePreference } from './use-theme'
+  +
+  +const OPTIONS: { value: ThemePreference; label: string }[] = [
+  +  { value: 'light', label: 'Light' },
+  +  { value: 'dark', label: 'Dark' },
+  +  { value: 'system', label: 'System' },
+  +]
+  +
+  +export function ThemeToggle() {
+  +  const { preference, setPreference } = useTheme()
+  +
+  +  return (
+  +    <div role="radiogroup" aria-label="Theme" className="segmented">
+  +      {OPTIONS.map((option) => (
+  +        <button
+  +          key={option.value}
+  +          role="radio"
+  +          aria-checked={preference === option.value}
+  +          onClick={() => setPreference(option.value)}
+  +        >
+  +          {option.label}
+  +        </button>
+  +      ))}
+  +    </div>
+  +  )
+  +}
+  diff --git a/src/settings/theme/use-theme.ts b/src/settings/theme/use-theme.ts
+  new file mode 100644
+  index 0000000..a41c9e2
+  --- /dev/null
+  +++ b/src/settings/theme/use-theme.ts
+  @@ -0,0 +1,30 @@
+  +import { useEffect, useState } from 'react'
+  +
+  +export type ThemePreference = 'light' | 'dark' | 'system'
+  +
+  +const STORAGE_KEY = 'notely:theme'
+  +const darkQuery = window.matchMedia('(prefers-color-scheme: dark)')
+  +
+  +function resolve(preference: ThemePreference): 'light' | 'dark' {
+  +  if (preference !== 'system') return preference
+  +  return darkQuery.matches ? 'dark' : 'light'
+  +}
+  +
+  +export function useTheme() {
+  +  const [preference, setPreference] = useState<ThemePreference>(
+  +    () => (localStorage.getItem(STORAGE_KEY) as ThemePreference | null) ?? 'system',
+  +  )
+  +
+  +  useEffect(() => {
+  +    const apply = () => {
+  +      document.documentElement.dataset.theme = resolve(preference)
+  +    }
+  +    apply()
+  +    localStorage.setItem(STORAGE_KEY, preference)
+  +
+  +    darkQuery.addEventListener('change', apply)
+  +    return () => darkQuery.removeEventListener('change', apply)
+  +  }, [preference])
+  +
+  +  return { preference, setPreference }
+  +}
+  diff --git a/src/styles/tokens.css b/src/styles/tokens.css
+  index 0f1e2d3..6b5a4c9 100644
+  --- a/src/styles/tokens.css
+  +++ b/src/styles/tokens.css
+  @@ -8,3 +8,13 @@ :root {
+     --color-accent: #4f46e5;
+     --color-border: #e5e7eb;
+   }
+  +
+  +:root[data-theme='dark'] {
+  +  color-scheme: dark;
+  +  --color-bg: #111318;
+  +  --color-surface: #1b1e25;
+  +  --color-text: #e6e8ee;
+  +  --color-text-muted: #9aa1ae;
+  +  --color-accent: #818cf8;
+  +  --color-border: #2c313c;
+  +}

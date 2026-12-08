@@ -1,0 +1,57 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
+
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* IDE chrome (dark) */
+  --color-ide-bg: #1e1f22;
+  --color-ide-panel: #2b2d30;
+  --color-ide-raised: #323438;
+  --color-ide-border: #393b40;
+  --color-ide-fg: #dfe1e5;
+  --color-ide-muted: #8c8f96;
+  --color-ide-accent: #3574f0;
+  --color-ide-selection: #2e436e;
+
+  /* Git status */
+  --color-git-added: #5fb865;
+  --color-git-modified: #6f9fe8;
+  --color-git-deleted: #f0706a;
+  --color-git-renamed: #c08ff0;
+
+  /* Diff */
+  --color-diff-add: rgb(95 184 101 / 0.14);
+  --color-diff-add-gutter: rgb(95 184 101 / 0.24);
+  --color-diff-del: rgb(240 112 106 / 0.14);
+  --color-diff-del-gutter: rgb(240 112 106 / 0.24);
+  --color-diff-hunk: rgb(53 116 240 / 0.12);
+
+  --animate-message-in: message-in 300ms ease-out both;
+
+  @keyframes message-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+}
+
+@layer base {
+  html,
+  body {
+    @apply h-full bg-ide-bg font-sans text-ide-fg antialiased;
+    color-scheme: dark;
+  }
+
+  ::selection {
+    @apply bg-ide-selection;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-ide-border) transparent;
+  }
+}

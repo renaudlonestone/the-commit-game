@@ -1,0 +1,108 @@
+id: empty-cart
+title: The empty cart crash
+difficulty: 1
+project:
+  name: shopfront
+  description: An e-commerce storefront built with React and TypeScript.
+  branch: fix/empty-cart-crash
+
+conversation:
+  - from: user
+    text: |
+      Sentry is on fire: `TypeError: Cannot read properties of undefined (reading 'reduce')` on the checkout page. It's ticket **#212**, can you take a look?
+  - from: agent
+    text: |
+      Found it. `getCartTotal` assumes `cart.items` is always defined, but a brand new guest cart comes back from the API without an `items` array.
+
+      - the `Cart` type now says `items` is optional, so TypeScript would have caught this
+      - `getCartTotal` treats a missing list as an empty one
+      - a regression test covers the guest cart case
+
+      Existing carts behave exactly as before: this only removes the crash.
+  - from: user
+    text: |
+      Perfect, I'll commit it.
+  - from: agent
+    text: |
+      All the changes live in the **cart** module: that makes a good *scope*, written in parentheses after the type.
+
+      Also, our tracker closes tickets automatically when a commit has a footer like `Closes #123`. Footers go at the very end of the message, after a blank line.
+
+checks:
+  - title: Uses the type for bug fixes
+    on: type
+    pattern: '^fix$'
+  - title: Is scoped to the cart module
+    on: scope
+    pattern: '^cart$'
+    hint: "The scope goes between parentheses: `type(scope): description`."
+  - title: Description is in the imperative mood
+    on: description
+    pattern: '^\S+(ed|s|ing)\b'
+    flags: i
+    negate: true
+    hint: Write it like an order, *"handle missing items"*, not *"handled"*, *"handles"* or *"handling"*.
+  - title: Header fits in 72 characters
+    on: header
+    pattern: '^.{1,72}$'
+  - title: "Closes ticket #212 with a footer"
+    on: footers
+    pattern: '^(close[sd]?|fix(e[sd])?|resolve[sd]?)(:)? #212$'
+    flags: im
+    hint: "Add a footer such as `Closes #212`, separated from the rest by a blank line."
+
+solution: |
+  fix(cart): handle carts without items in total
+
+  Guest carts are created without an `items` array, which made
+  getCartTotal crash on checkout. Treat a missing list as empty.
+
+  Closes #212
+
+changeset: |
+  diff --git a/src/cart/cart.types.ts b/src/cart/cart.types.ts
+  index 9a1b2c3..4d5e6f7 100644
+  --- a/src/cart/cart.types.ts
+  +++ b/src/cart/cart.types.ts
+  @@ -6,5 +6,6 @@ export interface CartItem {
+
+   export interface Cart {
+     id: string
+  -  items: CartItem[]
+  +  /** Missing on guest carts until the first item is added. */
+  +  items?: CartItem[]
+   }
+  diff --git a/src/cart/get-cart-total.test.ts b/src/cart/get-cart-total.test.ts
+  index 51c0e2a..d94f1b3 100644
+  --- a/src/cart/get-cart-total.test.ts
+  +++ b/src/cart/get-cart-total.test.ts
+  @@ -13,4 +13,10 @@ describe('getCartTotal', () => {
+     it('returns 0 for an empty cart', () => {
+       expect(getCartTotal({ id: 'c1', items: [] })).toBe(0)
+     })
+  +
+  +  it('returns 0 when the cart has no items array (guest cart)', () => {
+  +    const guestCart: Cart = { id: 'guest' }
+  +
+  +    expect(getCartTotal(guestCart)).toBe(0)
+  +  })
+   })
+  diff --git a/src/cart/get-cart-total.ts b/src/cart/get-cart-total.ts
+  index 3f2a9c1..8b7d4e0 100644
+  --- a/src/cart/get-cart-total.ts
+  +++ b/src/cart/get-cart-total.ts
+  @@ -1,11 +1,13 @@
+   import type { Cart } from './cart.types'
+
+   /**
+    * Returns the cart total in cents, shipping excluded.
+  + * A cart without items (e.g. a fresh guest cart) totals 0.
+    */
+   export function getCartTotal(cart: Cart): number {
+  -  return cart.items.reduce(
+  +  const items = cart.items ?? []
+  +  return items.reduce(
+       (total, item) => total + item.unitPrice * item.quantity,
+       0,
+     )
+   }

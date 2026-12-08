@@ -1,0 +1,96 @@
+id: bump-vite
+title: Is it a fix? A chore?
+difficulty: 2
+project:
+  name: pixel-forge
+  description: A web-based image editor (Vite + React).
+  branch: chore/bump-vite
+
+conversation:
+  - from: user
+    text: |
+      Security flagged a vulnerability in the Vite dev server we use: ticket **SEC-48**. Can you upgrade it?
+  - from: agent
+    text: |
+      Bumped `vite` from **7.1.3** to **7.1.11** and refreshed the lockfile. It's a patch release, the changelog lists no breaking changes.
+
+      Only the build tooling is affected: the production bundle is identical, no application code changed.
+  - from: user
+    text: |
+      So… is it a `fix`? A `chore`? I never know which one to pick.
+  - from: agent
+    text: |
+      Ask yourself *who notices the change*. End users won't: the shipped code is the same. The commit only touches the build system and dependencies, which is exactly what `build` is for (many teams use `chore` for dependency bumps, both are fine here).
+
+      Use `deps` as the scope, say which package moves to which version, and reference **SEC-48** in a `Refs:` footer.
+
+checks:
+  - title: Uses a type that does not imply a user-facing change
+    on: type
+    pattern: '^(build|chore)$'
+    hint: "`fix` and `feat` end up in the user-facing changelog, yet end users won't notice anything here."
+  - title: Is scoped to dependencies
+    on: scope
+    pattern: '^deps$'
+  - title: Names the upgraded package
+    on: description
+    pattern: '\bvite\b'
+    flags: i
+  - title: Gives the new version
+    on: description
+    pattern: '\b7\.1\.11\b'
+  - title: References SEC-48 in a footer
+    on: footers
+    pattern: '^[a-z-]+: SEC-48$'
+    flags: im
+    hint: "Footers look like `Token: value`, e.g. `Refs: SEC-48`."
+  - title: Is not flagged as a breaking change
+    on: breaking
+    pattern: '^false$'
+
+solution: |
+  build(deps): bump vite from 7.1.3 to 7.1.11
+
+  Patches the dev server vulnerability. Only the build tooling
+  changes, the production bundle is unaffected.
+
+  Refs: SEC-48
+
+changeset: |
+  diff --git a/package.json b/package.json
+  index 1d2e3f4..5a6b7c8 100644
+  --- a/package.json
+  +++ b/package.json
+  @@ -24,7 +24,7 @@
+       "@types/react-dom": "^19.2.3",
+       "@vitejs/plugin-react": "^5.1.0",
+       "typescript": "~5.9.3",
+  -    "vite": "^7.1.3",
+  +    "vite": "^7.1.11",
+       "vitest": "^3.2.4"
+     }
+   }
+  diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+  index 8c9d0e1..f2a3b4c 100644
+  --- a/pnpm-lock.yaml
+  +++ b/pnpm-lock.yaml
+  @@ -42,8 +42,8 @@ importers:
+           specifier: ~5.9.3
+           version: 5.9.3
+         vite:
+  -        specifier: ^7.1.3
+  -        version: 7.1.3(@types/node@24.3.0)
+  +        specifier: ^7.1.11
+  +        version: 7.1.11(@types/node@24.3.0)
+         vitest:
+           specifier: ^3.2.4
+           version: 3.2.4(@types/node@24.3.0)
+  @@ -2187,7 +2187,7 @@ packages:
+       resolution: {integrity: sha512-LwG8hS0EyJ7nX9mWbqTk1pZ3rA6aQ2vF8cD4eH5iJ7kL0mN1oP2qR3sT4uV5wX6yZ7aB8cD9eF0gH1iJ2kL3mN==}
+       engines: {node: '>=18'}
+
+  -  vite@7.1.3:
+  +  vite@7.1.11:
+       resolution: {integrity: sha512-OOUi5zjkDxYrKhTV3V7iKsoS37VUM7v40+HuwEmcrsf11Cdx9y3DIr2Px6liIcZFwt3XSRpQvFpL3WVy7ApkGw==}
+       engines: {node: ^20.19.0 || >=22.12.0}
+       hasBin: true
