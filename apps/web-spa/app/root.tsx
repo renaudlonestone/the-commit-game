@@ -4,7 +4,7 @@ import type { Route } from './+types/root'
 import './app.css'
 
 export const links: Route.LinksFunction = () => [
-  { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+  { rel: 'icon', type: 'image/svg+xml', href: `${import.meta.env.BASE_URL}favicon.svg` },
 ]
 
 export function Layout({ children }: { children: ReactNode }) {
@@ -48,7 +48,10 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
       <pre className="overflow-x-auto rounded-md bg-ide-panel p-4 text-sm whitespace-pre-wrap">
         {details}
       </pre>
-      <a href="/" className="mt-6 inline-block text-ide-accent hover:underline">
+      <a
+        href={import.meta.env.BASE_URL}
+        className="mt-6 inline-block text-ide-accent hover:underline"
+      >
         ← Back to levels
       </a>
     </main>

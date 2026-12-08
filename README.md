@@ -38,7 +38,11 @@ pnpm build        # static site in apps/web-spa/build/client
 ```
 
 The build is a plain static SPA. When you deploy it, configure the host to serve `index.html`
-for unknown paths so deep links like `/levels/dark-mode` work.
+for unknown paths so deep links like `/levels/dark-mode` work. For Apache, the build ships an
+`.htaccess` (from `apps/web-spa/public/`) that does this; it needs `mod_rewrite` and `AllowOverride`.
+
+To serve it under a sub-path instead of the domain root, set `BASE_PATH` when building (or running
+the dev server): `BASE_PATH=/the-commit-game pnpm build`.
 
 ## Project layout
 

@@ -3,12 +3,14 @@
   "include": [
     "app/**/*",
     ".react-router/types/**/*",
+    "base-path.ts",
     "react-router.config.ts",
     "vite.config.ts",
     "vitest.config.ts"
   ],
   "compilerOptions": {
     "types": ["vite/client", "node"],
+    "allowImportingTsExtensions": true,
     "rootDirs": [".", "./.react-router/types"],
     "paths": {
       "@/*": ["./app/*"]
